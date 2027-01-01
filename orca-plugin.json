@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 2,
+  "id": "global-pins",
+  "name": "Global Pins",
+  "version": "0.1.0",
+  "description": "Pin live agent sessions and plain terminals from local, SSH and remote workspaces into one global sidebar list. Jump to any of them in one click.",
+  "author": {
+    "name": "jsnzwu",
+    "url": "https://github.com/jsnzwu"
+  },
+  "repository": "https://github.com/jsnzwu/orca-global-pins",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Global Pins, an Orca plugin: every key terminal, one click away."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-1-overview.png",
+      "alt": "Global Pins panel in the dark theme listing six pinned terminals from different projects, with live agent status.",
+      "caption": "One sidebar for 20+ projects: pin key terminals and jump in one click."
+    },
+    {
+      "path": "assets/screenshot-2-terminal-first.png",
+      "alt": "A session after /fork beside the Global Pins panel, where its pin, a dev server and a docs terminal stay listed.",
+      "caption": "Pins follow the terminal tab, so they survive /fork and agent restarts. Plain terminals work too."
+    },
+    {
+      "path": "assets/screenshot-3-multi-host.png",
+      "alt": "Three Global Pins panels with SSH and remote server badges, showing jump, drag to reorder and the unpin confirmation.",
+      "caption": "Local, SSH and remote Orca Server terminals share one list you can reorder."
+    },
+    {
+      "path": "assets/screenshot-4-light-theme.png",
+      "alt": "Orca workspace in the light theme with the Global Pins panel open beside a terminal.",
+      "caption": "Global Pins follows Orca's light and dark themes."
+    }
+  ],
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "global-pins",
+        "title": "Global Pins",
+        "icon": "star",
+        "entry": "src/panel.ts",
+        "ui": "html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

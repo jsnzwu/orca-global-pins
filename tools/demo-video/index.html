@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Global Pins concept film</title>
+<!--
+  Every visual property is a pure function of time: window.__setTime(seconds) renders one exact frame.
+  Open the file in a browser for a looping preview; render.mjs captures it with ?capture.
+  The panel follows the layout, icons and row order of src/panel.ts, with sizes and colors tuned for the film. All names are fictional.
+  Colors are Orca's default dark tokens. Icons: Lucide (ISC); the Codex mark and the Braille indicator come from Orca (MIT). src/panel.ts carries both notices. Font: Geist (OFL 1.1), injected by render.mjs from the local Orca installation; previews fall back to system-ui.
+-->
+<style>
+:root {
+  --bg: #0a0a0a; --fg: #f0f0f0; --muted-fg: #acacac; --muted: #262626; --border: rgb(255 255 255 / .1);
+  --secondary: #262626; --accent: #404040; --primary: #e5e5e5;
+  --working: #facc15; --jump: #60a5fa; --side: #2a2a2a; --main: #0a0a0a; --strip: #101010; --line: rgb(255 255 255 / .08);
+  --sans: Geist, system-ui, sans-serif; --zh: 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; font-variant-ligatures: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; overflow: hidden; }
+svg { display: block; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; font-family: var(--sans); color: var(--fg); -webkit-font-smoothing: antialiased; background: #0a0a0a; }
+#glow { position: absolute; inset: 0; }
+#win { position: absolute; left: 0; top: 0; width: 1200px; height: 675px; transform-origin: 0 0; font-size: 12px; line-height: 1.45; }
+.abs { position: absolute; }
+#chrome { position: absolute; inset: 0; border-radius: 9px; overflow: hidden; background: var(--main); box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 30px 80px rgba(0,0,0,.55); }
+
+/* Project sidebar */
+#side { left: 0; top: 0; width: 240px; height: 675px; background: var(--side); border-right: 1px solid var(--line); overflow: hidden; }
+#sideTop { left: 0; top: 0; width: 100%; height: 28px; color: var(--muted-fg); }
+#search { left: 8px; top: 33px; width: 223px; height: 25px; border-radius: 6px; background: #353535; color: var(--muted-fg); display: flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 11.5px; }
+#projHead { left: 14px; top: 68px; width: 213px; display: flex; justify-content: space-between; color: var(--muted-fg); font-weight: 500; font-size: 11.5px; }
+#list { left: 0; top: 91px; width: 239px; height: 556px; overflow: hidden; }
+.prow, .wrow, .arow { position: absolute; left: 6px; width: 227px; border-radius: 6px; display: flex; align-items: center; white-space: nowrap; }
+.prow { height: 26px; padding: 0 8px; gap: 8px; font-weight: 600; font-size: 12.5px; }
+.prow .chev { margin-left: auto; color: #8a8a8a; }
+.av { width: 16px; height: 16px; border-radius: 4px; font-size: 8px; font-weight: 700; display: grid; place-items: center; letter-spacing: 0; }
+.wrow { height: 23px; padding: 0 8px 0 13px; gap: 7px; color: #d4d4d4; font-size: 11.5px; }
+.arow { height: 20px; padding: 0 8px 0 28px; gap: 5px; color: #c0c0c0; font-size: 10.8px; }
+.arow .name { overflow: hidden; text-overflow: ellipsis; }
+.time { margin-left: auto; color: #8f8f8f; font-size: 10px; }
+.hoverbg { position: absolute; inset: 0; border-radius: 6px; background: #fff; }
+.prow > *:not(.hoverbg), .wrow > *:not(.hoverbg), .arow > *:not(.hoverbg) { position: relative; }
+.hosttag { font-family: var(--mono); font-size: 9px; padding: 0 5px; height: 14px; line-height: 13px; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; color: #c0c0c0; }
+#sideFoot { left: 0; bottom: 0; width: 100%; height: 28px; background: var(--side); border-top: 1px solid var(--line); color: var(--muted-fg); }
+
+/* Terminal area */
+#main { left: 240px; top: 0; width: 630px; height: 675px; overflow: hidden; }
+#strip { left: 240px; top: 0; width: 960px; height: 28px; background: var(--strip); border-bottom: 1px solid var(--line); }
+.view { position: absolute; inset: 0; }
+.tabs { position: absolute; left: 20px; top: 4px; display: flex; gap: 3px; }
+.tab { height: 20px; padding: 0 10px; border-radius: 5px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted-fg); white-space: nowrap; }
+.tab.on { background: #3d3d3d; color: #f0f0f0; }
+.crumb { position: absolute; left: 30px; top: 35px; display: flex; gap: 6px; align-items: center; color: var(--muted-fg); font-size: 11px; }
+.term { position: absolute; left: 30px; top: 57px; width: 582px; font-family: var(--mono); font-size: 10.5px; line-height: 16px; color: #dcdcdc; white-space: pre; }
+.term .c { color: #5cbdf0; } .term .g { color: #93cf6b; } .term .o { color: #eda45d; } .term .d { color: #8a8a8a; } .term .r { color: #ea7070; } .term b { font-weight: 700; color: #fff; } .term b.c { color: #5cbdf0; } .term b.o { color: #eda45d; }
+.term .h1 { background: #6c50ff; color: #fff; font-weight: 700; } .term b.h2 { color: #00afff; }
+.term .bar { display: inline-block; vertical-align: -1px; width: 150px; height: 9px; border-radius: 2px; background: #2e2e2e; overflow: hidden; }
+.term .bar i { display: block; height: 100%; background: #5cbdf0; }
+.term .rule { height: 1px; background: #4c4c4c; margin: 8px 0 7px; }
+.term .caret { display: inline-block; width: 6.3px; height: 12px; vertical-align: -2px; background: #e6e6e6; }
+.term .grow { overflow: hidden; }
+.term .stack { display: grid; } .term .stack > * { grid-area: 1 / 1; }
+.term .cxhead { display: inline-block; border: 1px solid #5a5a5a; border-radius: 5px; padding: 4px 11px; margin-bottom: 11px; }
+.term .band { background: #262626; margin: 0 -8px 11px; padding: 5px 8px; }
+#focus { position: absolute; left: 1px; top: 29px; right: 1px; bottom: 21px; border: 1.5px solid var(--jump); border-radius: 4px; box-shadow: inset 0 0 34px rgba(96,165,250,.22); }
+#status { left: 240px; bottom: 0; width: 960px; height: 20px; background: var(--strip); border-top: 1px solid var(--line); }
+
+/* Global Pins panel: based on PANEL_STYLES, tuned for the film */
+#panel { left: 870px; top: 28px; width: 330px; height: 627px; background: var(--bg); overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; }
+#panelEdge { position: absolute; inset: 0; }
+#ptabs { background: #171717; height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 9px; border-bottom: 1px solid var(--line); color: var(--muted-fg); }
+#ptabs span { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; }
+#ptabs span.on { background: #333; color: #f0f0f0; }
+.gp-root { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 18px; color: var(--fg); }
+.gp-header { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+.gp-header > div { display: flex; align-items: center; gap: 6px; }
+.gp-title { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.gp-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--muted); color: var(--muted-fg); font-size: 10.5px; font-weight: 600; display: grid; place-items: center; }
+.gp-btn { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--secondary); color: var(--fg); font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.gp-pinbtn { background: transparent; border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); padding: 0 8px; }
+.gp-h2 { display: flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 14px; font-weight: 600; }
+.gp-h2 i { width: 14px; font-size: 12px; font-style: normal; text-align: center; }
+.gp-section { display: flex; flex-direction: column; gap: 6px; }
+.slot { position: relative; height: 52px; }
+.gp-card { position: absolute; left: 0; right: 0; top: 0; height: 50px; padding: 6px 8px; border-radius: 6px; display: flex; align-items: flex-start; gap: 3px; }
+.gp-card .hoverbg { background: var(--accent); }
+.gp-card > *:not(.hoverbg) { position: relative; }
+.gp-entry { display: flex; align-items: flex-start; gap: 3px; flex: 1; min-width: 0; margin: -6px 0 -5px -4px; padding: 6px 4px 5px; }
+.gp-unpin { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted-fg); display: grid; place-items: center; flex-shrink: 0; }
+.gp-status { width: 14px; height: 20px; display: grid; place-items: center; flex-shrink: 0; color: var(--muted-fg); position: relative; }
+.gp-status > * { grid-area: 1 / 1; }
+.braille { fill: var(--working); }
+.gp-icon { width: 14px; height: 14px; margin-top: 3px; color: var(--muted-fg); flex-shrink: 0; }
+.gp-labels { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; position: relative; }
+.gp-label { font-weight: 600; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.gp-meta { display: flex; align-items: center; gap: 4px; height: 16px; font-size: 11px; color: var(--muted-fg); white-space: nowrap; }
+.gp-host { height: 16px; line-height: 16px; padding: 0 5px; border-radius: 999px; font-family: var(--mono); font-size: 10px; font-weight: 500; background: rgba(172,172,172,.14); color: #c4c4c4; }
+.gp-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 500; background: rgba(172,172,172,.12); color: var(--muted-fg); }
+.forkpill { position: absolute; left: -2px; top: 22px; height: 17px; padding: 0 7px; border-radius: 999px; display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 500; white-space: nowrap; color: #bcd8fd; background: rgba(96,165,250,.17); box-shadow: inset 0 0 0 1px rgba(96,165,250,.38); }
+.forkpill code { font-family: var(--mono); font-size: 10px; color: #e6f0ff; }
+#dropline { position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--primary); border-radius: 2px; }
+#ghost { left: 0; top: 0; width: 310px; height: 50px; font-family: 'Segoe UI', system-ui, sans-serif; }
+#ghost .gp-card { background: #2b2b2b; box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.2); }
+.cws { padding: 0 8px; position: relative; }
+.cwsv { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.cwsv.over { position: absolute; left: 8px; right: 8px; top: 0; }
+.gp-quick { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; height: 50px; }
+.gp-quick .m { display: flex; flex-direction: column; gap: 2px; }
+.gp-quick .b { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted-fg); }
+
+.dim { position: absolute; top: 0; height: 675px; background: #0a0a0a; }
+#cursor { left: 0; top: 0; width: 16px; height: 16px; transform-origin: 0 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+#ripple { left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 1.5px solid #fff; }
+
+/* Film typography */
+.cap { position: absolute; }
+.cap > div { white-space: nowrap; }
+.cap .h { font-weight: 700; font-size: 74px; line-height: 1.22; color: #f7f7f7; }
+.cap .he { font-weight: 500; font-size: 38px; line-height: 1.3; letter-spacing: -.02em; color: #bdbdbd; margin-top: 12px; }
+.cap .s { font-weight: 500; font-size: 38px; line-height: 1.35; color: #d0d0d0; margin-top: 40px; }
+.cap .se { font-size: 27px; line-height: 1.35; letter-spacing: -.01em; color: #929292; margin-top: 6px; }
+.cap.low .h { font-size: 64px; } .cap.low .he { font-size: 32px; margin-top: 4px; } .cap.low .s { font-size: 31px; margin-top: 18px; } .cap.low .se { font-size: 24px; margin-top: 3px; }
+.zh { font-family: Geist, var(--zh); }
+#timerValue { font-family: var(--mono); font-weight: 600; font-size: 92px; line-height: 1.1; letter-spacing: -.04em; word-spacing: -.35em; }
+.cap code { font-family: var(--mono); font-size: .86em; letter-spacing: -.03em; color: #93c5fd; }
+#brandIcon, #brandZh, #brandEn { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#brandIcon { width: 84px; height: 84px; border-radius: 22px; background: linear-gradient(160deg, #303030, #1b1b1b); box-shadow: inset 0 0 0 1px rgba(255,255,255,.17), 0 14px 40px rgba(0,0,0,.4); display: grid; place-items: center; color: var(--jump); }
+#brandZh { font-weight: 700; font-size: 100px; line-height: 120px; color: #f7f7f7; white-space: nowrap; }
+#brandEn { font-weight: 600; font-size: 72px; line-height: 80px; letter-spacing: -.03em; color: #d6d6d6; white-space: nowrap; }
+#brandEn span { font-weight: 500; color: #969696; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="glow" width="1920" height="1080"></canvas>
+  <div id="win">
+    <div id="chrome">
+      <div id="side" class="abs">
+        <div id="sideTop" class="abs"></div>
+        <div id="search" class="abs"></div>
+        <div id="projHead" class="abs"><span>Projects</span><span>+</span></div>
+        <div id="list" class="abs"></div>
+        <div id="sideFoot" class="abs"></div>
+      </div>
+      <div id="strip" class="abs"></div>
+      <div id="main" class="abs">
+        <div class="view" id="viewA"></div>
+        <div class="view" id="viewB"></div>
+        <div class="view" id="viewC"></div>
+        <div class="view" id="viewD"></div>
+        <div id="focus"></div>
+      </div>
+      <div id="status" class="abs"></div>
+      <div class="dim" id="dimSide" style="left:0;width:240px"></div>
+      <div class="dim" id="dimMain" style="left:240px;width:960px"></div>
+    </div>
+    <div id="panel" class="abs">
+      <div id="ptabs"></div>
+      <div class="gp-root">
+        <div class="gp-header"><div><span class="gp-title">Global Pins</span><span class="gp-count" id="count">4</span></div><span class="gp-btn">Refresh</span></div>
+        <div class="gp-section">
+          <div class="gp-h2"><i>▾</i><span id="pinnedH">Pinned (4)</span></div>
+          <div id="pins"></div>
+        </div>
+        <div class="gp-section" id="cwsSection">
+          <div class="gp-h2"><i>▾</i><span>Current workspace</span></div>
+          <div class="cws"><div class="cwsv" id="cwsA"></div><div class="cwsv over" id="cwsB"></div><div class="cwsv over" id="cwsC"></div><div class="cwsv over" id="cwsD"></div></div>
+        </div>
+        <div class="gp-h2" id="addH"><i>▸</i><span>Add a pin</span></div>
+      </div>
+      <div class="dim" id="dimPanel" style="left:0;width:330px"></div>
+      <div id="panelEdge"></div>
+    </div>
+    <div id="ghost" class="abs"></div>
+    <div id="ripple" class="abs"></div>
+    <div id="cursor" class="abs"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 .8 1 13.2 4.3 10.2 6.5 15.1 8.9 14 6.8 9.3 11.3 9.1Z" fill="#fff" stroke="#15171c" stroke-width="1" stroke-linejoin="round"/></svg></div>
+  </div>
+  <div class="cap" id="capT" style="left:186px;top:716px"><div class="h zh" lang="zh-CN">跳转关键终端应该最多点一次鼠标</div><div class="he">Jumping to a key terminal should take one click at most.</div></div>
+  <div class="cap" id="cap1" style="left:640px;top:270px"><div class="h zh" lang="zh-CN">但实际情况下往往需要超过 10 秒</div><div class="he">But in reality, it often takes over 10 seconds.</div><div class="s zh" lang="zh-CN">10 多个项目 20 多个 Agent 到底是哪一个？</div><div class="se">10+ projects, 20+ agents. Which one was it?</div></div>
+  <div class="cap" id="timer" style="left:636px;top:648px"><div id="timerValue"></div><div class="s zh" lang="zh-CN" style="font-size:32px;margin:4px 0 0 4px">还在找</div><div class="se" style="font-size:25px;margin:2px 0 0 4px">Still searching</div></div>
+  <div class="cap" id="capLead" style="left:346px;top:172px"><div class="h zh" lang="zh-CN" style="font-size:58px">现在有了</div><div class="he" style="font-size:34px;margin-top:2px">Now with</div></div>
+  <div class="cap" id="capN" style="left:186px;top:716px"><div class="h zh" lang="zh-CN">你想找的终端一触便达</div><div class="he">The terminal you want is one click away.</div></div>
+  <div class="cap" id="cap2" style="left:120px;top:400px"><div class="h zh" lang="zh-CN">跨项目置顶任意关键终端</div><div class="he">Pin any key terminal across projects.</div><div class="s zh" lang="zh-CN">本地或远端的 Agent 与普通终端都可以</div><div class="se">Agents &amp; plain shells, local or remote.</div></div>
+  <div class="cap low" id="cap3" style="left:0;top:832px"><div class="h zh" lang="zh-CN">一键直达</div><div class="he">One-click jump.</div><div class="s zh" lang="zh-CN">执行 <code>/fork</code> 后置顶还在 重启或退出 Shell 也不丢</div><div class="se">Survives <code>/fork</code>, restarts &amp; shell exits.</div></div>
+  <div class="cap low" id="cap6" style="left:0;top:832px"><div class="h zh" lang="zh-CN">普通终端同样一键直达</div><div class="he">Plain terminals, too.</div><div class="s zh" lang="zh-CN">Markdown 关键设计文档随时一键打开</div><div class="se">Keep a key Markdown design doc one click away.</div></div>
+  <div class="cap" id="cap4" style="left:150px;top:626px"><div class="s zh" lang="zh-CN" style="margin:0">一个侧边栏汇集所有项目的关键终端</div><div class="se" style="font-size:28px;margin-top:8px">One sidebar for every project’s key terminals.</div></div>
+  <div class="cap" id="cap5" style="left:150px;top:878px"><div class="s zh" lang="zh-CN" style="font-size:26px;margin:0">感谢观看 · jsnzwu 制作</div><div class="se" style="font-size:21px;margin-top:4px">Thanks for watching · Made by jsnzwu</div></div>
+  <div id="brandIcon"></div>
+  <div id="brandZh" class="zh" lang="zh-CN">全局置顶</div>
+  <div id="brandEn">Global Pins <span>(Orca Plugin)</span></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id)
+const DURATION = 30
+
+/* ---------- Icons ---------- */
+const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"'
+const svg = (size, box, body, w) => `<svg width="${size}" height="${size}" viewBox="0 0 ${box} ${box}" ${S} stroke-width="${w}">${body}</svg>`
+const paths = (...d) => d.map((x) => `<path d="${x}"/>`).join('')
+const dot = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`
+// 16x16 target glyphs from TARGET_ICON_SHAPES; Codex uses Orca's own icon (the OpenAI mark, 24x24)
+const GLYPH = {
+  terminal: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/>' + paths('M4.5 6.2 7.2 8.5 4.5 10.8', 'M8.4 10.8h3.1'),
+  antigravity: paths('M3.2 12.6 8 2.8 12.8 12.6', 'M2.2 10.2c3.5 1.8 8.1 1.8 11.6 0') + dot(8, 7.6, 1.1),
+  codex: '<path transform="scale(.66667)" fill="currentColor" stroke="none" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/>'
+}
+const glyph = (k, size = 14) => svg(size, 16, GLYPH[k], 1.5)
+const lucide = (size, ...d) => svg(size, 24, paths(...d), 2)
+const CHECK = (size = 12) => lucide(size, 'M20 6 9 17l-5-5')
+const UNPIN = lucide(13, 'M12 17v5', 'M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89', 'm2 2 20 20', 'M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11')
+const PIN = (size) => lucide(size, 'M12 17v5', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z')
+// Orca's working indicator: six dots step through ten Braille masks, with a half-lit frame between neighbours.
+const MASKS = Array.from('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', (c) => c.charCodeAt(0) & 63)
+const BRAILLE = `<svg class="braille" width="12" height="12" viewBox="0 0 12 12">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${i < 3 ? 3 : 7}" y="${(5 / 3 + (i % 3) * 10 / 3).toFixed(3)}" width="2" height="2" rx=".4"/>`).join('')}</svg>`
+const CHEV = lucide(10, 'm9 18 6-6-6-6')
+const BRANCH = lucide(11, 'M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 9a9 9 0 0 1-9 9')
+const STAR = lucide(13, 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z')
+const FILES = lucide(13, 'M15 2H9a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z', 'M4 8v11a2 2 0 0 0 2 2h9')
+const GRID = lucide(13, 'M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z')
+const PLUG = lucide(13, 'M12 22v-5', 'M9 8V2', 'M15 8V2', 'M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z')
+const SEARCH = lucide(12, 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'm21 21-4.3-4.3')
+const LAYOUT = lucide(13, 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M9 3v18')
+const GEAR = lucide(12, 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'm4.9 4.9 2.1 2.1', 'm17 17 2.1 2.1', 'm4.9 19.1 2.1-2.1', 'm17 7 2.1-2.1')
+
+/* ---------- Timing helpers ---------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, p) => a + (b - a) * p
+const outCubic = (p) => 1 - (1 - p) ** 3
+const outQuint = (p) => 1 - (1 - p) ** 5
+const inOut = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2)
+const camEase = (p) => (p < 0.5 ? 8 * p ** 4 : 1 - (-2 * p + 2) ** 4 / 2)
+const seg = (t, a, b, ease = inOut) => ease(clamp((t - a) / (b - a)))
+/** Keyframes [time, value], eased between neighbours. */
+const track = (t, keys) => {
+  if (t <= keys[0][0]) return keys[0][1]
+  for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], seg(t, keys[i - 1][0], keys[i][0]))
+  return keys.at(-1)[1]
+}
+const pulse = (t, a, b, c, d) => seg(t, a, b, outCubic) * (1 - seg(t, c, d, inOut))
+
+/* ---------- Cues ---------- */
+const CUE = {
+  card: 2.6, hunt: 3.7, reveal: 10.1,
+  toPanel: 13.4, pins: [14.35, 14.65, 14.95], pinClick: 16.15, unpin: 16.9,
+  toWide: 17.15, jumpA: 18.25, push: 18.75, done: 19.3, type: 19.6, fork: 20.1, forkEnd: 21.2,
+  jumpC: 21.5, jumpD: 23.2, grab: 25.6, drop: 26.25, outro: 26.75
+}
+
+/* ---------- Sidebar ---------- */
+// [name, avatar color, host, terminals: [glyph, title, state, age]]; a ['worktree', name, '', age] entry starts another worktree.
+const PROJECTS = [
+  ['web-console', '#4f8cc9', '', [['codex', 'UI Polish · Codex', 'done', '4m'], ['terminal', 'Dev Server', '', '2h'], ['worktree', 'feat/dark-mode', '', '1h'], ['antigravity', 'Theme Tokens', 'working', '1h'], ['codex', 'Visual Diff', 'done', '3h']]],
+  ['auth-service', '#a86bc4', '', [['codex', 'Token Rotation', 'done', '1h'], ['terminal', 'Vault Shell', '', '5h'], ['worktree', 'fix/session-ttl', '', '2h'], ['antigravity', 'Session Expiry', 'done', '2h']]],
+  ['ml-trainer', '#c98a3f', 'gpu-box', [['codex', 'GPU Benchmark · Codex', 'working', '12m'], ['antigravity', 'Eval Sweep · Antigravity', 'done', '3h'], ['worktree', 'exp/batch-1k', '', '6h'], ['codex', 'LR Schedule', 'done', '6h'], ['terminal', 'GPU Monitor', '', '1d']]],
+  ['data-lake', '#4aa58a', '', null],
+  ['edge-proxy', '#c4606b', '', [['antigravity', 'Cache Headers', 'working', '8m'], ['terminal', 'Tail Logs', '', '1d'], ['worktree', 'feat/http3', '', '9h'], ['codex', 'QUIC Probe', 'done', '9h']]],
+  ['mobile-app', '#7f7bd0', '', null],
+  ['search-index', '#5b9e5f', '', null],
+  ['infra-k8s', '#4b93b8', '', [['antigravity', 'Upgrade Plan', 'done', '5h'], ['terminal', 'Cluster Shell', '', '2d'], ['codex', 'Quota Review', 'done', '1d'], ['worktree', 'fix/node-drain', '', '4h'], ['antigravity', 'Drain Script', 'working', '4h']]],
+  ['docs-site', '#b5a048', '', [['terminal', 'Design Doc', '', '2h'], ['codex', 'Glossary Pass · Codex', 'done', '1d'], ['worktree', 'feat/search-box', '', '1d'], ['antigravity', 'Search Box', 'done', '1d']]],
+  ['notify-hub', '#bd6a94', '', null],
+  ['event-bus', '#5c86d6', '', [['codex', 'Replay Fix', 'working', '26m'], ['terminal', 'Queue Shell', '', '1d'], ['worktree', 'feat/dead-letter', '', '7h'], ['antigravity', 'Dead Letter Flow', 'done', '7h']]],
+  ['design-tokens', '#9a7a5c', '', null],
+  ['report-builder', '#52a3a3', '', null],
+  ['api-gateway', '#d0764a', '', [['antigravity', 'API Refactor · Antigravity', 'working', '18m'], ['codex', 'Rate Limits · Codex', 'done', '6h'], ['worktree', 'fix/cors', '', '1d'], ['codex', 'CORS Audit', 'done', '1d'], ['terminal', 'Route Logs', '', '1d']]],
+  ['vector-store', '#8a6fd1', '', null],
+  ['feature-flags', '#6aa84f', '', null],
+  ['billing-core', '#cc5f5f', '', [['antigravity', 'Release Audit · Antigravity', 'done', '32m'], ['terminal', 'Ledger Shell', '', '2d'], ['worktree', 'feat/proration', '', '2d'], ['codex', 'Proration Math', 'done', '2d']]],
+  ['cli-tools', '#5f8fa8', '', null],
+  ['qa-harness', '#a8975f', '', null]
+]
+// The search opens three projects in turn and reads through their terminals; none is the right one.
+// [time, project, list y of the click, cursor x, revealed terminals]
+const HUNT = [
+  [4.3, 3, 235, 120, [['codex', 'Backfill Plan', 'done', '2d'], ['terminal', 'Spark Shell', '', '3d'], ['worktree', 'feat/iceberg', '', '22m'], ['antigravity', 'Table Migration', 'working', '22m'], ['codex', 'Partition Audit', 'done', '1d']]],
+  [6.4, 6, 265, 150, [['antigravity', 'Synonym Tests', 'done', '2d'], ['terminal', 'Reindex Shell', '', '3d'], ['worktree', 'exp/vector-rank', '', '41m'], ['codex', 'Ranking Study', 'working', '41m'], ['antigravity', 'Recall Check', 'done', '6h'], ['terminal', 'Eval Shell', '', '1d']]],
+  [8.5, 9, 225, 110, [['codex', 'Digest Emails', 'done', '9h'], ['antigravity', 'Push Quotas', 'working', '3m'], ['worktree', 'fix/retry-loop', '', '14m'], ['codex', 'Retry Storm', 'working', '14m'], ['terminal', 'Mail Shell', '', '4d']]]
+]
+const OPENED = Object.fromEntries(HUNT.map(([at, i, , , kids]) => [i, [at, kids]]))
+const list = $('list')
+const el = (cls, html) => { const n = document.createElement('div'); n.className = cls; n.innerHTML = html; return n }
+const statusHtml = (s) => `<span class="gp-status" style="width:12px">${s === 'working' ? BRAILLE : s === 'done' ? CHECK(11) : ''}</span>`
+const rows = []
+PROJECTS.forEach(([name, color, host, agents], i) => {
+  const open = OPENED[i]
+  const initials = name.split('-').map((w) => w[0]).join('').toUpperCase()
+  const head = el('prow', `<div class="hoverbg"></div><span class="av" style="background:${color}38;color:${color}">${initials}</span><span>${name}</span>${agents ? '' : `<span class="chev">${CHEV}</span>`}`)
+  list.append(head)
+  rows.push({ node: head, h: 26, project: i, kind: 'project', chev: head.querySelector('.chev') })
+  const kids = agents || open?.[1]
+  if (kids) [['worktree', host ? name : 'main', '', kids[0][3], host], ...kids].forEach(([g, title, state, age, tag], n) => {
+    const ws = g === 'worktree'
+    const row = el(ws ? 'wrow' : 'arow', `<div class="hoverbg"></div>${ws ? `<span style="color:#8f8f8f">${BRANCH}</span>` : statusHtml(state) + glyph(g, 12)}<span class="name">${title}</span>${tag ? `<span class="hosttag">${tag}</span>` : ''}<span class="time">${age}</span>`)
+    list.append(row)
+    rows.push({ node: row, h: ws ? 23 : 20, project: i, kind: ws ? 'ws' : 'agent', main: n === 0, title })
+  })
+})
+rows.forEach((r) => (r.bg = r.node.querySelector('.hoverbg')))
+// Everything closes again while the second title card hides the window.
+const HIDDEN = CUE.reveal + 0.6
+const openness = (i, t) => (OPENED[i] ? (t < HIDDEN ? seg(t, OPENED[i][0] + 0.03, OPENED[i][0] + 0.32, outCubic) : 0) : 1)
+function layoutList(t) {
+  let y = 0
+  let last = -1
+  for (const r of rows) {
+    if (r.project !== last) { y += last < 0 ? 0 : 5; last = r.project }
+    r.k = r.kind === 'project' ? 1 : openness(r.project, t)
+    r.y = y
+    y += r.h * r.k
+  }
+}
+const projectY = (i, t) => { layoutList(t); return rows.find((r) => r.project === i && r.kind === 'project').y }
+const LIST_TOP = 91
+const scrollFor = (i, t, y) => Math.max(0, projectY(i, t) + 13 + LIST_TOP - y)
+const HUNT_SCROLL = HUNT.map(([at, i, y]) => scrollFor(i, at, y))
+const SCROLL = [
+  [CUE.hunt + 0.1, 0], ...HUNT.flatMap(([at], n) => [[at - 0.2, HUNT_SCROLL[n]], [at + 1.45, HUNT_SCROLL[n]]]),
+  [HIDDEN, HUNT_SCROLL.at(-1) + 60], [HIDDEN + 0.01, 0],
+  [CUE.jumpA + 0.05, 0], [CUE.jumpA + 0.55, scrollFor(13, CUE.jumpA, 330)]
+]
+
+$('sideTop').innerHTML = `<div style="position:absolute;left:12px;top:8px;display:flex;gap:6px">${LAYOUT}</div>`
+$('search').innerHTML = `${SEARCH}<span>Search</span>`
+$('sideFoot').innerHTML = `<div style="position:absolute;left:12px;top:8px">${GEAR}</div>`
+$('ptabs').innerHTML = `<span class="on">${STAR}</span><span>${FILES}</span><span>${GRID}</span><span>${PLUG}</span>`
+$('brandIcon').innerHTML = PIN(42)
+
+/* ---------- Terminal views ---------- */
+const tabs = (...items) => `<div class="tabs">${items.map(([g, t, on]) => `<div class="tab${on ? ' on' : ''}">${glyph(g, 12)}<span>${t}</span></div>`).join('')}</div>`
+$('viewA').innerHTML = tabs(['codex', 'UI Polish · Codex'], ['terminal', 'Dev Server', true]) +
+  `<div class="crumb">${glyph('terminal', 12)}<span>pnpm dev</span></div>
+<div class="term"><span class="d">$</span> <b>pnpm dev</b>
+
+  <span class="g">VITE</span> ready in <b>214 ms</b>
+
+  <span class="g">➜</span>  Local:   <span class="c">http://localhost:5173/</span>
+  <span class="g">➜</span>  Network: <span class="d">use --host to expose</span>
+
+<span class="d">12:04:18</span> <span class="c">[vite]</span> hmr update <span class="d">/src/routes/home.tsx</span>
+<span class="d">12:04:31</span> <span class="c">[vite]</span> hmr update <span class="d">/src/components/nav.tsx</span>
+<span class="d">12:05:02</span> <span class="c">[vite]</span> hmr update <span class="d">/src/theme.css</span></div>`
+// Antigravity CLI: bold prompt, tool steps, rules around the input, then the path and model lines.
+$('viewB').innerHTML = tabs(['antigravity', 'API Refactor · Antigravity', true], ['codex', 'Rate Limits · Codex']) +
+  `<div class="crumb">${glyph('antigravity', 12)}<span>agy</span></div>
+<div class="term"><b class="c">&gt; Split the route table into typed modules</b>
+
+<span class="g">●</span> <b class="o">Explored</b> 6 files <span class="d">(ctrl+o to expand)</span>
+<span class="g">●</span> <b class="o">Edited</b> src/routes/index.ts <span class="g">+42</span> <span class="r">-118</span>
+<span class="g">●</span> <b class="o">Ran</b> (pnpm test --filter gateway) <span class="d">(ctrl+o to expand)</span>
+
+<div class="stack"><div id="agyBusy"><span class="c" id="agySpin">⣾</span> Generating... <span class="d">(esc to cancel)</span></div><div id="agyDone"><span class="d">▸</span> Thought for 8s, 412 tokens
+
+  Routes now live in <span class="c">4 typed modules</span>. All <b>128 tests</b> pass
+  and the public API is unchanged.</div></div><div class="grow" id="agyFork">
+<b class="c">&gt; /fork</b>
+<span class="g">●</span> Forked conversation.</div><div class="rule"></div><b class="c">&gt;</b> <span id="agyInput"></span><span class="caret" id="agyCaret"></span><div class="rule"></div><span>~/api-gateway</span>  <span class="d">·</span>  <span>main</span>
+Gemini 4 Carbon (High) <span class="d">|</span> 82% (419.8k/512k)</div>`
+// Codex CLI: session card, shaded prompts, tool tree, working line and context footer.
+$('viewC').innerHTML = tabs(['codex', 'GPU Benchmark · Codex', true], ['antigravity', 'Eval Sweep · Antigravity']) +
+  `<div class="crumb">${glyph('codex', 12)}<span>codex</span><span class="gp-host">gpu-box</span></div>
+<div class="term"><div class="cxhead"><span class="d">&gt;_</span> <b>OpenAI Codex</b> <span class="d">(v0.170.0)</span>
+<span class="d">model:</span>     gpt-6.2-sol high   <span class="c">/model</span> <span class="d">to change</span>
+<span class="d">directory:</span> ~/ml-trainer</div><div class="band"><b>›</b> Benchmark the new data loader</div><span class="g">•</span> <b>Explored</b>
+  <span class="d">└</span> <span class="c">Read</span> bench.py, loader.py
+<span class="g">•</span> <b>Ran</b> <span class="c">python</span> bench.py --batch 512 --workers 8
+  <span class="d">└</span> epoch 3/8  <span class="bar"><i id="bar"></i></span> <b id="pct">62%</b>
+    <span id="rate">4,812</span> img/s <span class="d">(baseline 3,120)</span>  gpu util <span class="g">97%</span>
+
+<span id="work">•</span> <b>Working</b> <span class="d">(<span id="secs">12m 04s</span> • esc to interrupt)</span>
+
+<div class="band"><b>›</b> <span class="caret" style="margin-right:2px"></span><span class="d">Ask Codex to do anything</span></div><span class="d">  gpt-6.2-sol high · Context 71% left · ~/ml-trainer</span></div>`
+
+// Plain terminal: a Markdown design doc in the glow pager.
+$('viewD').innerHTML = tabs(['terminal', 'Design Doc', true], ['codex', 'Glossary Pass · Codex']) +
+  `<div class="crumb">${glyph('terminal', 12)}<span>glow -p docs/gateway-routing.md</span></div>
+<div class="term">  <span class="h1"> Gateway Routing </span>
+
+  One typed module per route group. Handlers stay thin.
+
+  <b class="h2">## Key decisions</b>
+
+  • Auth runs before rate limits
+  • Every route declares its schema in <span class="r">routes.ts</span>
+  • Retries live in the client, never in the gateway
+
+  <b class="h2">## Latency budget</b>
+
+  <b>Stage</b>        <span class="d">│</span> <b>p50</b>     <span class="d">│</span> <b>p99</b>
+  <span class="d">─────────────┼─────────┼────────</span>
+  Auth         <span class="d">│</span>  2 ms   <span class="d">│</span>  6 ms
+  Routing      <span class="d">│</span>  1 ms   <span class="d">│</span>  3 ms
+  Upstream     <span class="d">│</span> 18 ms   <span class="d">│</span> 60 ms
+
+<span class="d">:</span><span class="caret"></span></div>`
+
+/* ---------- Panel ---------- */
+const PINS = [
+  { id: 'api', glyph: 'antigravity', state: 'working', label: 'API Refactor · Antigravity', ctx: 'api-gateway / main · local' },
+  { id: 'gpu', glyph: 'codex', state: 'working', label: 'GPU Benchmark · Codex', ctx: 'ml-trainer', host: 'gpu-box' },
+  { id: 'doc', glyph: 'terminal', state: '', label: 'Design Doc', ctx: 'docs-site / main · local' },
+  { id: 'dev', glyph: 'terminal', state: '', label: 'Dev Server', ctx: 'web-console / main · local' }
+]
+const cardHtml = (p) => `<div class="hoverbg"></div><span class="gp-entry">
+${p.state ? `<span class="gp-status">${p.state === 'working' ? BRAILLE : ''}<span class="ok">${CHECK()}</span></span>` : ''}
+<span class="gp-icon">${glyph(p.glyph)}</span>
+<span class="gp-labels"><span class="gp-label">${p.label}</span><span class="gp-meta"><span>${p.ctx}</span>${p.host ? `<span class="gp-host">${p.host}</span>` : ''}</span>${p.id === 'api' ? '<span class="forkpill"><code>/fork</code><span class="zh" lang="zh-CN">→ 已同步</span><span>live session synced</span></span>' : ''}</span>
+</span><span class="gp-unpin">${UNPIN}</span>`
+PINS.forEach((p) => {
+  p.slot = el('slot', `<div class="gp-card">${cardHtml(p)}</div>`)
+  $('pins').append(p.slot)
+  p.card = p.slot.firstElementChild
+  p.bg = p.card.querySelector('.hoverbg')
+  p.entry = p.card.querySelector('.gp-entry')
+  p.unpin = p.card.querySelector('.gp-unpin')
+  p.busy = p.card.querySelector('.braille')
+  p.ok = p.card.querySelector('.ok')
+})
+const [api, gpu, doc, dev] = PINS
+const forkPill = api.card.querySelector('.forkpill')
+const apiMeta = api.card.querySelector('.gp-meta')
+const dropline = el('', ''); dropline.id = 'dropline'; api.slot.append(dropline)
+$('ghost').innerHTML = `<div class="gp-card">${cardHtml(gpu)}</div>`
+$('ghost').querySelector('.hoverbg').remove()
+$('ghost').querySelector('.ok').remove()
+const quick = (label, badge, done, id) => `<div class="gp-quick"${id ? ` id="${id}"` : ''}><div class="m"><span class="gp-label" style="line-height:18px">${label}</span><span class="b"><span class="gp-badge">${badge}</span>${done ? `<span style="display:flex;gap:4px;align-items:center">${CHECK()}Done</span>` : ''}</span></div><span class="gp-btn gp-pinbtn"${id ? ' id="pinBtn"' : ''}>Pin</span></div>`
+$('cwsA').innerHTML = `<div class="gp-label">web-console / main · local</div>${quick('Dev Server', 'Terminal only', false, 'quickDev')}${quick('UI Polish · Codex', 'Session', true)}`
+$('cwsB').innerHTML = `<div class="gp-label">api-gateway / main · local</div>${quick('Rate Limits · Codex', 'Session', true)}`
+$('cwsC').innerHTML = `<div class="gp-label" style="display:flex;gap:4px;align-items:center">ml-trainer<span class="gp-host">gpu-box</span></div>${quick('Eval Sweep · Antigravity', 'Session', true)}`
+$('cwsD').innerHTML = `<div class="gp-label">docs-site / main · local</div>${quick('Glossary Pass · Codex', 'Session', true)}`
+const brailles = [...document.querySelectorAll('.braille')]
+const apiSide = rows.find((r) => r.title === 'API Refactor · Antigravity').node.querySelector('.gp-status')
+apiSide.insertAdjacentHTML('beforeend', `<span class="ok">${CHECK(11)}</span>`)
+
+/* ---------- Camera: visible logical rect [x, y, width] ---------- */
+// The window's top edge stays 72 px below the frame top, which leaves a clear strip for the product name.
+const CAM = [
+  [0, 240, 970], [CUE.card, 240, 970], // the sidebar slides in after the title card
+  [3.7, 0, 970], [CUE.reveal, 0, 956],
+  [CUE.reveal + 1, 110, 1060], [CUE.toPanel, 110, 1060], // hidden behind the second title card
+  [14.45, 180, 1020], [CUE.toWide, 188, 1012],
+  [18, -82, 1364], [CUE.push, -80, 1360],
+  [19.5, 241, 956], [26.7, 245, 951],
+  [27.85, 180, 1116, -51], [DURATION, 187, 1105, -48]
+].map(([t, x, w, y = -72 * w / 1920]) => [t, [x, y, w]])
+// Short moves use the strong ease; the long holds drift linearly so the picture never freezes.
+function camera(t) {
+  for (let i = 1; i < CAM.length; i++) {
+    if (t <= CAM[i][0]) {
+      const p = seg(t, CAM[i - 1][0], CAM[i][0], i % 2 ? (x) => x : camEase)
+      return CAM[i - 1][1].map((v, k) => lerp(v, CAM[i][1][k], p))
+    }
+  }
+  return CAM.at(-1)[1]
+}
+
+const op = (n, v) => { n.style.opacity = v.toFixed(4); n.style.visibility = v <= 0.001 ? 'hidden' : 'visible' }
+/** Brings in each line of a caption at its own start time and clears them together at `end`. */
+function caption(id, t, starts, end) {
+  const out = seg(t, end, end + 0.35, inOut)
+  ;[...$(id).children].forEach((n, i) => {
+    const p = seg(t, starts[i], starts[i] + 0.8, outQuint)
+    op(n, p * (1 - out))
+    n.style.transform = `translateY(${(lerp(22, 0, p) - 12 * out).toFixed(3)}px)`
+  })
+}
+
+/* ---------- Cursor targets, measured from layout ---------- */
+function cornerOf(node) {
+  let x = 0
+  let y = 0
+  for (let n = node; n && n !== $('win'); n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop }
+  return [x, y]
+}
+const centerOf = (node) => cornerOf(node).map((v, k) => v + [node.offsetWidth, node.offsetHeight][k] / 2)
+// Where the cursor clicks and grabs a pinned entry: clear of the titles, the /fork pill and the Unpin button.
+const ENTRY = [244, 21]
+let CURSOR = null
+let GRAB = null
+function buildCursor() {
+  render(CUE.pinClick - 0.01)
+  const pin = centerOf($('pinBtn')).map((v, k) => v + [9, 5][k])
+  render(CUE.jumpA)
+  const onEntry = (p) => cornerOf(p.card).map((v, k) => v + ENTRY[k])
+  const [jumpA, jumpC, jumpD] = [api, gpu, doc].map(onEntry)
+  const grab = onEntry(gpu)
+  render(CUE.unpin)
+  const unpin = centerOf(dev.unpin).map((v, k) => v + [5, 6][k])
+  const land = [grab[0] + 1, grab[1] - 52]
+  GRAB = { at: grab, home: cornerOf(gpu.card) }
+  CURSOR = [
+    // After each click the cursor runs down the revealed rows, then doubles back before moving on
+    [CUE.hunt + 0.1, [150, 200]], ...HUNT.flatMap(([at, i, , x], n) => {
+      const y = projectY(i, at) + 13 + LIST_TOP - HUNT_SCROLL[n]
+      return [[at - 0.1, 0, 0], [at + 0.12, 0, 0], [at + 0.42, 22, 46], [at + 0.64, 6, 67], [at + 0.92, 34, 109], [at + 1.16, 12, 130], [at + 1.45, 28, 68]].map(([time, dx, dy]) => [time, [x + dx, y + dy]])
+    }),
+    [15.1, [800, 470]], [15.85, pin], [16.35, pin], [CUE.unpin, unpin], [17.15, unpin],
+    [18.05, jumpA], [20.9, jumpA], [21.3, jumpC], [22.4, jumpC], [23, jumpD], [24.9, jumpD], [25.4, grab], [CUE.grab, grab], [26.1, land], [CUE.drop + 0.1, land], [26.95, [land[0] + 70, land[1] + 150]]
+  ]
+}
+function cursorAt(t) {
+  if (!CURSOR) return [0, 0]
+  if (t <= CURSOR[0][0]) return CURSOR[0][1]
+  for (let i = 1; i < CURSOR.length; i++) {
+    if (t <= CURSOR[i][0]) {
+      const p = seg(t, CURSOR[i - 1][0], CURSOR[i][0], inOut)
+      const [a, b] = [CURSOR[i - 1][1], CURSOR[i][1]]
+      const arc = Math.sin(Math.PI * p) * Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.05
+      return [lerp(a[0], b[0], p) - arc * 0.4, lerp(a[1], b[1], p) + arc]
+    }
+  }
+  return CURSOR.at(-1)[1]
+}
+
+/* ---------- Frame ---------- */
+const mix = (a, b, p) => `color-mix(in srgb, ${b} ${(p * 100).toFixed(2)}%, ${a})`
+function render(t) {
+  // Camera
+  const [cx, cy, cw] = camera(t)
+  const s = 1920 / cw
+  $('win').style.transform = `translate(${(-cx * s).toFixed(4)}px, ${(-cy * s).toFixed(4)}px) scale(${s.toFixed(6)})`
+  const outro = seg(t, CUE.outro, CUE.outro + 0.75)
+  // The window shows after the first title card, hides for the second and returns with the panel
+  const intro = seg(t, CUE.card + 0.15, CUE.card + 1) - seg(t, CUE.reveal, CUE.reveal + 0.5) + seg(t, CUE.toPanel + 0.1, CUE.toPanel + 0.9)
+  op($('panel'), intro)
+  op($('chrome'), intro - seg(t, CUE.outro, CUE.outro + 0.42))
+  op($('glow'), lerp(0.35, 1, Math.max(outro, 1 - intro)))
+
+  // Focus dimming
+  const toPanel = seg(t, CUE.toPanel, CUE.toPanel + 0.85)
+  const toWide = seg(t, CUE.toWide + 0.05, CUE.toWide + 0.75)
+  op($('dimMain'), 1 - toWide)
+  op($('dimSide'), 0.95 * toPanel * (1 - toWide))
+  op($('dimPanel'), 1 - toPanel)
+
+  // Sidebar
+  const [mx, my] = cursorAt(t)
+  const [toA, toC, toD] = [CUE.jumpA, CUE.jumpC, CUE.jumpD].map((c) => seg(t, c + 0.05, c + 0.4, outCubic))
+  const scroll = track(t, SCROLL)
+  const hunting = seg(t, CUE.hunt, CUE.hunt + 0.3) * (1 - seg(t, CUE.reveal - 0.2, CUE.reveal))
+  layoutList(t)
+  for (const r of rows) {
+    const y = r.y - scroll
+    r.node.style.transform = `translateY(${y.toFixed(3)}px)`
+    r.node.style.opacity = r.k
+    r.node.style.visibility = r.k < 0.01 || y < -40 || y > 580 ? 'hidden' : 'visible'
+    const over = my - LIST_TOP >= y && my - LIST_TOP < y + r.h
+    let bg = over ? 0.1 * hunting : 0
+    if (r.main && r.project === 0) bg = Math.max(bg, 0.1 * (1 - toA))
+    if (r.main && r.project === 13) bg = Math.max(bg, 0.1 * toA * (1 - toC))
+    if (r.main && r.project === 2) bg = Math.max(bg, 0.1 * toC * (1 - toD))
+    if (r.main && r.project === 8) bg = Math.max(bg, 0.1 * toD)
+    r.bg.style.opacity = bg
+    if (r.chev) r.chev.style.transform = `rotate(${OPENED[r.project] ? 90 * openness(r.project, t) : 0}deg)`
+  }
+
+  // Terminal switch
+  const [leaveA, leaveB, leaveC] = [CUE.jumpA, CUE.jumpC, CUE.jumpD].map((c) => seg(t, c + 0.02, c + 0.14))
+  ;[['viewA', 1 - leaveA], ['viewB', seg(t, CUE.jumpA + 0.14, CUE.jumpA + 0.42, outCubic) * (1 - leaveB)], ['viewC', seg(t, CUE.jumpC + 0.14, CUE.jumpC + 0.42, outCubic) * (1 - leaveC)], ['viewD', seg(t, CUE.jumpD + 0.14, CUE.jumpD + 0.42, outCubic)]].forEach(([id, v]) => op($(id), v))
+  ;[['viewB', CUE.jumpA], ['viewC', CUE.jumpC], ['viewD', CUE.jumpD]].forEach(([id, c]) => { $(id).querySelector('.term').style.transform = `translateY(${(8 * (1 - seg(t, c + 0.12, c + 0.6, outQuint))).toFixed(3)}px)` })
+  op($('focus'), 0.95 * Math.max(...[CUE.jumpA, CUE.jumpC, CUE.jumpD].map((c) => pulse(t, c + 0.1, c + 0.28, c + 0.55, c + 1.1))))
+
+  // Antigravity finishes, then /fork is typed and submitted
+  op($('agyBusy'), 1 - seg(t, CUE.done, CUE.done + 0.1))
+  op($('agyDone'), seg(t, CUE.done + 0.05, CUE.done + 0.35))
+  $('agySpin').textContent = '⣾⣽⣻⢿⡿⣟⣯⣷'[Math.floor(t * 10) % 8]
+  const sent = t >= CUE.fork - 0.05
+  $('agyInput').textContent = sent ? '' : '/fork'.slice(0, Math.max(0, Math.ceil((t - CUE.type) / 0.075)))
+  $('agyCaret').style.opacity = t > CUE.type - 0.1 && t < CUE.fork + 0.3 ? 1 : 0.25 + 0.75 * (Math.floor(t * 2) % 2)
+  $('agyFork').style.height = `${(48 * seg(t, CUE.fork - 0.05, CUE.fork + 0.2, outCubic)).toFixed(3)}px`
+
+  const run = clamp((t - CUE.jumpC + 0.55) / 3)
+  $('bar').style.width = `${(58 + 12 * run).toFixed(2)}%`
+  $('pct').textContent = `${Math.round(58 + 12 * run)}%`
+  $('rate').textContent = Math.round(4790 + 26 * Math.sin(t * 1.7)).toLocaleString('en-US')
+  $('secs').textContent = `12m ${String(Math.floor(t) - 8).padStart(2, '0')}s`
+  $('work').style.opacity = 0.55 + 0.45 * Math.cos(t * 5)
+
+  // Pins
+  const grown = PINS.map((_, i) => (i < 3 ? seg(t, CUE.pins[i], CUE.pins[i] + 0.5, outQuint) : seg(t, CUE.pinClick + 0.08, CUE.pinClick + 0.6, outQuint)))
+  const swap = seg(t, CUE.drop, CUE.drop + 0.32, outCubic)
+  PINS.forEach((p, i) => {
+    const g = grown[i]
+    p.slot.style.height = `${(52 * g).toFixed(3)}px`
+    const shift = p === api ? 52 * swap : p === gpu ? -52 * swap : 0
+    p.card.style.transform = `translate(${(18 * (1 - g)).toFixed(3)}px, ${shift.toFixed(3)}px)`
+    p.cardOpacity = seg(g, 0.25, 1, (x) => x)
+  })
+  const count = grown.filter((g) => g > 0.3).length
+  $('count').textContent = count
+  $('pinnedH').textContent = count ? `Pinned (${count})` : 'Pinned'
+
+  // Newly pinned row flashes once
+  const unpinHover = seg(t, 16.78, 16.95, outCubic) * (1 - seg(t, 17.17, 17.35))
+  dev.bg.style.opacity = Math.max(0.75 * pulse(t, CUE.pinClick + 0.15, CUE.pinClick + 0.35, CUE.pinClick + 0.6, CUE.pinClick + 1), 0.6 * seg(t, 16.65, 16.85) * (1 - seg(t, 17.2, 17.4)))
+  dev.unpin.style.borderColor = mix('rgb(255 255 255 / .1)', '#ff6467', unpinHover)
+  dev.unpin.style.background = mix('transparent', '#ff6467', unpinHover * 0.14)
+  dev.unpin.style.color = mix('#acacac', '#ff6467', unpinHover)
+  doc.bg.style.opacity = 0.6 * seg(t, 22.75, 22.9) * (1 - seg(t, 25, 25.2))
+
+  // Drag reorder
+  const drag = pulse(t, CUE.grab, CUE.grab + 0.1, CUE.drop, CUE.drop + 0.1)
+  const rowHover = pulse(t, 21.1, 21.25, 22.55, 22.7) + seg(t, 25.15, 25.3) * (1 - seg(t, 26.7, 26.9))
+  gpu.bg.style.opacity = 0.6 * rowHover * (1 - drag)
+  gpu.card.style.outline = drag > 0.02 ? `1px dashed rgba(125,133,148,${drag.toFixed(3)})` : 'none'
+  gpu.card.style.outlineOffset = '-1px'
+  op(gpu.card, gpu.cardOpacity * lerp(1, 0.4, drag))
+  for (const p of [api, doc, dev]) op(p.card, p.cardOpacity)
+  op(dropline, pulse(t, 25.83, 25.93, CUE.drop, CUE.drop + 0.08))
+  op($('ghost'), drag)
+  if (CURSOR) {
+    const { at, home } = GRAB
+    $('ghost').style.transform = `translate(${(home[0] + mx - at[0]).toFixed(3)}px, ${(home[1] + my - at[1]).toFixed(3)}px)`
+  }
+
+  // The live state settles to Done, and the pin follows the forked session
+  const fork = pulse(t, CUE.fork, CUE.fork + 0.3, CUE.forkEnd, CUE.forkEnd + 0.3)
+  op(forkPill, fork)
+  forkPill.style.transform = `translateY(${(4 * (1 - fork)).toFixed(3)}px)`
+  op(apiMeta, 1 - fork)
+  api.bg.style.opacity = 0.6 * seg(t, 17.83, 18) * (1 - seg(t, 20.95, 21.15))
+  // A click dips the entry and deepens its row highlight
+  for (const [p, click] of [[api, CUE.jumpA], [gpu, CUE.jumpC], [doc, CUE.jumpD]]) {
+    const press = pulse(t, click - 0.07, click, click + 0.04, click + 0.2)
+    p.entry.style.transform = `scale(${(1 - 0.01 * press).toFixed(4)})`
+    p.bg.style.opacity = Number(p.bg.style.opacity) + 0.25 * press
+  }
+  const done = seg(t, CUE.done, CUE.done + 0.3, outCubic)
+  const pop = `scale(${(1 + 0.35 * Math.sin(Math.PI * seg(t, CUE.done, CUE.done + 0.45, (x) => x))).toFixed(4)})`
+  op(api.busy, 1 - done)
+  op(api.ok, done)
+  api.ok.style.transform = pop
+  op(apiSide.querySelector('.braille'), 1 - done)
+  op(apiSide.querySelector('.ok'), done)
+  op(gpu.ok, 0)
+  const step = Math.floor(t * 12 + 1e-6) % 20
+  const [mask, next] = [MASKS[step >> 1], MASKS[((step + 1) >> 1) % 10]] // equal on even steps
+  for (const b of brailles) [...b.children].forEach((dot, i) => (dot.style.opacity = (((mask >> i) & 1) + ((next >> i) & 1)) / 2))
+
+  // Current workspace follows the active workspace
+  const pinHover = seg(t, 15.7, 15.85) * (1 - seg(t, CUE.pinClick + 0.12, CUE.pinClick + 0.3))
+  const pinPress = pulse(t, CUE.pinClick - 0.07, CUE.pinClick, CUE.pinClick + 0.03, CUE.pinClick + 0.18)
+  $('pinBtn').style.background = mix('#0a0a0a', '#404040', pinHover)
+  $('pinBtn').style.transform = `scale(${(1 - 0.08 * pinPress).toFixed(4)})`
+  const taken = seg(t, CUE.pinClick + 0.08, CUE.pinClick + 0.5, outQuint)
+  $('quickDev').style.height = `${(50 * (1 - taken)).toFixed(3)}px`
+  $('quickDev').style.paddingBlock = `${(5 * (1 - taken)).toFixed(3)}px`
+  $('quickDev').style.marginBottom = `${(-2 * taken).toFixed(3)}px`
+  op($('quickDev'), 1 - seg(t, CUE.pinClick + 0.02, CUE.pinClick + 0.12))
+  op($('cwsA'), 1 - seg(t, CUE.jumpA + 0.1, CUE.jumpA + 0.3))
+  op($('cwsB'), seg(t, CUE.jumpA + 0.25, CUE.jumpA + 0.55) * (1 - seg(t, CUE.jumpC + 0.1, CUE.jumpC + 0.3)))
+  op($('cwsC'), seg(t, CUE.jumpC + 0.25, CUE.jumpC + 0.55) * (1 - seg(t, CUE.jumpD + 0.1, CUE.jumpD + 0.3)))
+  op($('cwsD'), seg(t, CUE.jumpD + 0.25, CUE.jumpD + 0.55))
+
+  // Panel becomes a floating card in the outro
+  const bottom = $('addH').offsetTop + $('addH').offsetHeight + 14
+  $('panel').style.height = `${lerp(627, bottom, outro).toFixed(3)}px`
+  $('panel').style.borderRadius = `${(12 * outro).toFixed(3)}px`
+  $('panel').style.boxShadow = `0 24px 70px rgba(0,0,0,${(0.5 * outro).toFixed(3)}), 0 0 0 1px rgba(255,255,255,${(0.17 * outro).toFixed(4)})`
+  $('panelEdge').style.borderLeft = `1px solid rgba(255,255,255,${(0.1 * toPanel * (1 - outro)).toFixed(4)})`
+
+  // Cursor
+  const visible = pulse(t, CUE.hunt, CUE.hunt + 0.3, CUE.reveal - 0.1, CUE.reveal + 0.15) + seg(t, 15.15, 15.4) * (1 - seg(t, 26.75, 27))
+  op($('cursor'), visible)
+  const k = 34 / (16 * s)
+  $('cursor').style.transform = `translate(${mx.toFixed(3)}px, ${my.toFixed(3)}px) scale(${k.toFixed(5)})`
+  let ripple = 0
+  for (const c of [...HUNT.map(([at]) => at), CUE.pinClick, CUE.jumpA, CUE.jumpC, CUE.jumpD]) if (t >= c && t < c + 0.45) ripple = (t - c) / 0.45
+  op($('ripple'), ripple > 0 ? 0.7 * (1 - ripple) : 0)
+  $('ripple').style.transform = `translate(${mx.toFixed(3)}px, ${my.toFixed(3)}px) scale(${(lerp(0.25, 1.35, outCubic(ripple)) * 2 / s).toFixed(4)})`
+
+  // Captions
+  caption('capT', t, [0.6, 0.8], CUE.card - 0.1)
+  caption('cap1', t, [3.15, 3.3, 3.55, 3.7], CUE.reveal - 0.05)
+  caption('timer', t, [3.5, 3.7, 3.8], CUE.reveal - 0.05)
+  // The stopwatch runs faster than the film and turns red once the search passes ten seconds
+  const waited = 11.4 * clamp((t - CUE.hunt) / (CUE.reveal - CUE.hunt))
+  $('timerValue').textContent = `${waited.toFixed(1)} s`
+  $('timerValue').style.color = mix('#e5e5e5', '#ff6467', seg(waited, 9.4, 10.2))
+  caption('capLead', t, [10.85, 10.95], CUE.toPanel - 0.2)
+  caption('capN', t, [11.1, 11.3], CUE.toPanel - 0.2)
+  caption('cap2', t, [14.15, 14.3, 14.6, 14.75], 17)
+  caption('cap3', t, [17.8, 17.95, 19.5, 19.65], CUE.jumpD - 0.15)
+  caption('cap6', t, [23.45, 23.6, 23.85, 24], 26.5)
+  $('cap3').style.left = $('cap6').style.left = `${((270 - cx) * s).toFixed(3)}px` // aligned with the terminal text
+  caption('cap4', t, [27.55, 27.7], 99)
+  caption('cap5', t, [28, 28.1], 99)
+
+  // The product name fills both title cards, rests in the top-left strip in between, then becomes the end title.
+  // The icon and the Chinese name move at slightly different times; the English name fades out and back in at its next place, so nothing crosses.
+  const place = (id, first, ...moves) => {
+    const [x, y, k] = moves.reduce((pose, [from, to, next]) => pose.map((v, n) => lerp(v, next[n], seg(t, from, to, camEase))), first)
+    $(id).style.transform = `translate(${x.toFixed(3)}px, ${y.toFixed(3)}px) scale(${k.toFixed(5)})`
+  }
+  const { card, reveal, toPanel: back } = CUE
+  const icon = { big: [188, 166, 1.5], strip: [40, 21, 0.36], end: [150, 262, 1] }
+  place('brandIcon', icon.big, [card - 0.05, card + 0.75, icon.strip], [reveal + 0.3, reveal + 1.2, icon.big], [back - 0.05, back + 0.75, icon.strip], [26.95, 27.85, icon.end])
+  const zh = { big: [180, 318, 2], strip: [82, 19, 0.28], end: [147, 366, 1.15] }
+  place('brandZh', zh.big, [card + 0.05, card + 0.95, zh.strip], [reveal + 0.15, reveal + 0.95, zh.big], [back + 0.05, back + 0.95, zh.strip], [26.8, 27.6, zh.end])
+  const en = { big: [186, 566, 1], strip: [206, 22, 0.36], end: [150, 512, 0.75] }
+  const swaps = [[card + 0.25, en.strip], [reveal + 0.3, en.big], [back + 0.25, en.strip], [27, en.end]]
+  place('brandEn', swaps.reduce((pose, [at, next]) => (t < at ? pose : next), en.big))
+  op($('brandEn'), 1 - Math.max(...swaps.map(([at]) => pulse(t, at - 0.25, at, at + 0.45, at + 0.85))))
+}
+
+// The backdrop gradient is dithered before rounding to 8 bits, so the dark falloff does not band.
+{
+  const ctx = $('glow').getContext('2d')
+  const image = ctx.createImageData(1920, 1080)
+  let seed = 7
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+  const falloff = (dx, dy) => { const d = clamp(1 - Math.hypot(dx, dy)); return d * d * (3 - 2 * d) }
+  for (let y = 0, i = 0; y < 1080; y++) {
+    for (let x = 0; x < 1920; x++, i += 4) {
+      const g = falloff((x - 1470) / 1150, (y - 520) / 900) + 0.35 * falloff((x - 200) / 1200, (y - 1080) / 800)
+      const noise = (random() + random() - 1) * 1.6
+      image.data[i] = Math.round(10 + 13 * g + noise)
+      image.data[i + 1] = Math.round(10 + 17 * g + noise)
+      image.data[i + 2] = Math.round(11 + 27 * g + noise)
+      image.data[i + 3] = 255
+    }
+  }
+  ctx.putImageData(image, 0, 0)
+}
+
+window.__duration = DURATION
+window.__setTime = (t) => render(clamp(t, 0, DURATION))
+async function prepare() {
+  if (window.__geist) document.fonts.add(await new FontFace('Geist', `url(data:font/woff2;base64,${window.__geist})`, { weight: '100 900' }).load())
+  await document.fonts.ready
+  buildCursor()
+  render(0)
+}
+window.__ready = prepare()
+
+if (!location.search.includes('capture')) {
+  const fit = () => { $('stage').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})` }
+  addEventListener('resize', fit)
+  fit()
+  window.__ready.then(() => { const start = performance.now(); (function loop(now) { window.__setTime(((now - start) / 1000) % DURATION); requestAnimationFrame(loop) })(start) })
+}
+</script>
+</body>
+</html>

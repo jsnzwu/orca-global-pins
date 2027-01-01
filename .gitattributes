@@ -1,0 +1,3 @@
+* -text
+# Release archives carry only the plugin.
+tools/ export-ignore

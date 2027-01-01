@@ -1,0 +1,23 @@
+# Allowlist: deny everything at the root, then permit only published plugin files.
+# Local tooling (.aw/, .agents/, .claude/, .codex/, .orca/, AGENTS.md, node_modules/) stays untracked.
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE
+!/README.md
+!/orca-plugin.json
+!/tsconfig.json
+!/src/
+!/assets/
+# Demo film: text source only; rendered films and stills stay untracked.
+!/tools/
+/tools/*
+!/tools/demo-video/
+/tools/demo-video/*
+!/tools/demo-video/index.html
+!/tools/demo-video/render.mjs
+# Store images: text source only; the rendered PNGs are published from assets/.
+!/tools/store-assets/
+/tools/store-assets/*
+!/tools/store-assets/index.html
+!/tools/store-assets/render.mjs

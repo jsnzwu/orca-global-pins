@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Global Pins store images</title>
+<!--
+  ?scene=<name> draws one store image; render.mjs serves this page and captures every scene.
+  Each panel is the real src/panel.ts in its own frame, fed with fictional replies. All names are fictional.
+  Colors are the default light and dark tokens of Orca 1.4.327, used as flat fills with 1px borders.
+  Icons: Lucide (ISC), of which search, server and terminal derive from Feather (MIT, Cole Bemis); the Codex mark comes from Orca (MIT). src/panel.ts carries the license texts. Font: Geist (OFL 1.1), read by render.mjs from the local Orca installation.
+-->
+<style>
+@font-face { font-family: Geist; src: url(/geist.woff2) format('woff2'); font-weight: 100 900; }
+:root {
+  --bg: #0a0a0a; --fg: #f0f0f0; --card: #171717; --muted: #262626; --muted-fg: #acacac; --line: #2a2a2a; --edge: #333;
+  --side: #2a2a2a; --side-on: #353535; --strip: #171717; --tab-on: #404040; --jump: #60a5fa; --working: #facc15;
+  --cyan: #5cbdf0; --green: #93cf6b; --orange: #eda45d; --red: #ea7070;
+  --sans: Geist, 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif; --mono: 'Cascadia Mono', Consolas, monospace;
+}
+:root.light {
+  --bg: #fff; --fg: #0a0a0a; --card: #fff; --muted: #f5f5f5; --muted-fg: #696969; --line: #e5e5e5; --edge: #d4d4d4;
+  --side: #f5f5f5; --side-on: #eaeaea; --strip: #fafafa; --tab-on: #eaeaea; --jump: #2563eb; --working: #b45309;
+  --cyan: #0369a1; --green: #15803d; --orange: #b45309; --red: #b91c1c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; }
+svg { display: block; pointer-events: none; }
+body { position: relative; width: 1600px; height: 1000px; background: var(--bg); color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; font-variant-ligatures: none; }
+body.icon { width: 512px; height: 512px; background: transparent; }
+.abs { position: absolute; }
+.brand { position: absolute; left: 72px; top: 64px; display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
+.tile { display: grid; place-items: center; background: var(--tile, #171717); color: var(--pin, #60a5fa); border: solid #333; }
+h1 { position: absolute; margin: 0; left: 72px; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
+h1 b { font-weight: inherit; color: var(--jump); }
+.zh { position: absolute; margin: 0; left: 76px; font-weight: 500; line-height: 1.4; color: var(--muted-fg); white-space: nowrap; }
+
+/* A piece of the Orca window, laid out at its real size and enlarged as a whole */
+.win { position: absolute; transform-origin: 0 0; background: var(--bg); border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; font-size: 12px; line-height: 1.45; }
+.win iframe { display: block; border: 0; width: 100%; }
+.ptabs { height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 9px; background: var(--strip); border-bottom: 1px solid var(--line); color: var(--muted-fg); }
+.ptabs span { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; }
+.ptabs .on { background: var(--tab-on); color: var(--fg); }
+
+.grid { position: absolute; display: grid; grid-template-columns: repeat(8, 70px); gap: 14px; }
+.grid span { height: 70px; border-radius: 14px; border: 1px solid var(--edge); background: var(--card); color: #8a8a8a; display: grid; place-items: center; font-size: 24px; font-weight: 600; }
+.grid .on { border-color: var(--jump); background: var(--jump); color: #0a0a0a; font-weight: 700; }
+
+.shell { position: absolute; border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; background: var(--card); font-family: var(--mono); font-size: 25px; line-height: 40px; white-space: pre; }
+.shell header { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--edge); font-family: var(--sans); font-size: 21px; font-weight: 500; color: var(--muted-fg); }
+.shell div { padding: 14px 22px; }
+
+.hosts { position: absolute; display: grid; gap: 14px; }
+.hosts span { display: flex; align-items: center; gap: 20px; height: 82px; width: 464px; padding: 0 26px; border: 1px solid var(--edge); border-radius: 16px; background: var(--card); font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+.hosts svg { color: var(--jump); }
+.hosts code { margin-left: auto; font-family: var(--mono); font-size: 23px; font-weight: 400; letter-spacing: 0; color: var(--muted-fg); }
+.label { position: absolute; display: flex; align-items: baseline; gap: 14px; font-size: 34px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.label small { font-size: 23px; font-weight: 500; letter-spacing: 0; color: var(--muted-fg); }
+
+/* Orca workspace */
+.side { left: 0; top: 0; bottom: 0; background: var(--side); border-right: 1px solid var(--line); padding: 8px 6px; }
+.search { display: flex; align-items: center; gap: 7px; height: 26px; margin: 0 2px 10px; padding: 0 9px; border-radius: 6px; background: var(--side-on); color: var(--muted-fg); font-size: 11.5px; }
+.side h4 { margin: 0 8px 5px; font-size: 11.5px; font-weight: 500; color: var(--muted-fg); }
+.row { display: flex; align-items: center; gap: 7px; border-radius: 6px; padding: 0 8px; white-space: nowrap; }
+.row time { margin-left: auto; font-size: 10px; color: var(--muted-fg); }
+.row.p { height: 26px; font-weight: 600; font-size: 12.5px; }
+.row.w { height: 22px; padding-left: 13px; font-size: 11.5px; }
+.row.a { height: 20px; padding-left: 28px; font-size: 11px; color: var(--muted-fg); }
+.row.on { background: var(--side-on); }
+.av { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: 8px; font-weight: 700; color: #fff; }
+.strip { top: 0; height: 30px; background: var(--strip); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 3px; padding: 0 8px; }
+.tab { height: 22px; padding: 0 10px; border-radius: 5px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted-fg); white-space: nowrap; }
+.tab.on { background: var(--tab-on); color: var(--fg); }
+.term { font-family: var(--mono); font-size: 11px; line-height: 17px; white-space: pre; }
+.term .rule { height: 1px; background: var(--edge); margin: 9px 0 8px; }
+.c { color: var(--cyan); } .g { color: var(--green); } .o { color: var(--orange); } .r { color: var(--red); } .d { color: var(--muted-fg); }
+</style>
+</head>
+<body>
+<script>
+/* ---------- Icons ---------- */
+const svg = (size, box, body, width) => `<svg width="${size}" height="${size}" viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+const lucide = (size, ...d) => svg(size, 24, d.map((x) => `<path d="${x}"/>`).join(''), 2)
+const GLYPH = {
+  terminal: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M4.5 6.2 7.2 8.5 4.5 10.8"/><path d="M8.4 10.8h3.1"/>',
+  antigravity: '<path d="M3.2 12.6 8 2.8 12.8 12.6"/><path d="M2.2 10.2c3.5 1.8 8.1 1.8 11.6 0"/><circle cx="8" cy="7.6" r="1.1" fill="currentColor" stroke="none"/>',
+  claude: '<path d="M8 2v12"/><path d="M2 8h12"/><path d="M3.75 3.75l8.5 8.5"/><path d="M12.25 3.75l-8.5 8.5"/>',
+  codex: '<path transform="scale(.66667)" fill="currentColor" stroke="none" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/>'
+}
+const glyph = (kind, size = 12) => svg(size, 16, GLYPH[kind], 1.5)
+const STAR = lucide(13, 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z')
+const FILES = lucide(13, 'M15 2H9a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z', 'M4 8v11a2 2 0 0 0 2 2h9')
+const GRID = lucide(13, 'M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z')
+const PLUG = lucide(13, 'M12 22v-5', 'M9 8V2', 'M15 8V2', 'M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z')
+const SEARCH = lucide(12, 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'm21 21-4.3-4.3')
+const BRANCH = lucide(11, 'M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 9a9 9 0 0 1-9 9')
+const LAPTOP = (size) => lucide(size, 'M5 5h14a1 1 0 0 1 1 1v10H4V6a1 1 0 0 1 1-1z', 'M2 20h20')
+const PROMPT = (size) => lucide(size, 'm4 17 6-6-6-6', 'M12 19h8')
+const SERVER = (size) => lucide(size, 'M4 3h16a1 1 0 0 1 1 1v6H3V4a1 1 0 0 1 1-1z', 'M3 14h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', 'M7 6.5h.01', 'M7 17.5h.01')
+// The emblem is Lucide's pin, filled so it stays solid at 24 px.
+const emblem = (size) => {
+  const pin = `<svg width="${size * 0.72}" height="${size * 0.72}" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`
+  return `<div class="tile" style="width:${size}px;height:${size}px;border-radius:${size * 0.22}px;border-width:${Math.max(1, Math.round(size / 85))}px">${pin}</div>`
+}
+const brand = `<div class="brand">${emblem(52)}Global Pins</div>`
+
+/* ---------- Panel frames ---------- */
+const TOKENS = {
+  dark: {
+    background: '#0a0a0a', foreground: '#f0f0f0', card: '#171717', 'card-foreground': '#f0f0f0', popover: '#171717', 'popover-foreground': '#f0f0f0',
+    primary: '#e5e5e5', 'primary-foreground': '#171717', secondary: '#262626', 'secondary-foreground': '#f0f0f0', muted: '#262626', 'muted-foreground': '#acacac',
+    accent: '#404040', 'accent-foreground': '#f0f0f0', destructive: '#ff6568', 'destructive-foreground': '#450a0a', border: '#ffffff12', input: '#ffffff26', ring: '#737373'
+  },
+  light: {
+    background: '#fff', foreground: '#0a0a0a', card: '#fff', 'card-foreground': '#0a0a0a', popover: '#fff', 'popover-foreground': '#0a0a0a',
+    primary: '#171717', 'primary-foreground': '#fafafa', secondary: '#f5f5f5', 'secondary-foreground': '#171717', muted: '#f5f5f5', 'muted-foreground': '#696969',
+    accent: '#f5f5f5', 'accent-foreground': '#171717', destructive: '#e40014', 'destructive-foreground': '#fff', border: '#e5e5e5', input: '#e5e5e5', ring: '#a1a1a1'
+  }
+}
+// Host labels as the worker sends them: the raw host ID for SSH, the server name for paired hosts, plain text for this machine.
+const HOSTS = { local: ['local', 'local'], 'prod-ssh': ['ssh:prod-ssh', 'ssh:prod-ssh'], 'lab-box': ['runtime:lab-box', 'lab-box'] }
+const pin = (label, projectName, agent, agentState, host = 'local') => {
+  const [hostId, hostLabel] = HOSTS[host]
+  const workspaceId = `${projectName}-main`
+  return {
+    target: { kind: 'terminal', hostId, workspaceId, terminalId: `${projectName}-${label}` },
+    snapshot: { workspaceName: 'main', projectName },
+    label, workspaceName: 'main', projectName, hostLabel, availability: 'available', titleLocked: true, agent, agentState
+  }
+}
+const bridges = {}
+window.bridge = (name) => bridges[name]
+/** Adds one panel to `node` and resolves once its lists are on screen. */
+async function mountPanel(node, height, pins, { theme = 'dark', focused = [], expand = [] } = {}) {
+  const name = `panel-${Object.keys(bridges).length}`
+  const workspace = focused[0]?.target
+  const replies = {
+    'pins.list': { revision: 1, pins, discoveryStatus: { truncated: false, sessionsSupported: true, focusSupported: true } },
+    'pins.workspaces': { workspaces: [], truncated: false },
+    'pins.focused': {
+      workspace: workspace ? { hostId: workspace.hostId, workspaceId: workspace.workspaceId, workspaceName: 'main', projectName: focused[0].projectName, hostLabel: 'local' } : null,
+      candidates: focused.map(({ target, label, agent, agentState }) => ({ target, kind: 'terminal', label, titleLocked: true, agent, agentState, alreadyPinned: pins.some((p) => p.target.terminalId === target.terminalId) })),
+      truncated: false, sessionsSupported: true
+    }
+  }
+  const quiet = () => ({ dispose() {} })
+  bridges[name] = { locale: 'en', on: quiet, plugin: { on: quiet, request: async (method) => structuredClone(replies[method]) } }
+  const frame = document.createElement('iframe')
+  frame.style.height = `${height}px`
+  const tokens = Object.entries(TOKENS[theme]).map(([key, value]) => `--orca-${key}:${value}`).join(';')
+  // Fixed animation time and no transitions, so every run draws the same pixels.
+  frame.srcdoc = `<!doctype html><html class="${theme}"><head><style>
+    @font-face { font-family: Geist; src: url(/geist.woff2) format('woff2'); font-weight: 100 900; }
+    :root { color-scheme: ${theme}; --orca-radius: .625rem; --orca-font-sans: Geist, sans-serif; --orca-font-mono: 'Cascadia Mono', Consolas, monospace; ${tokens} }
+    html { overflow: hidden; }
+    * { transition: none !important; }
+    .gp-braille-frames { animation-play-state: paused !important; animation-delay: -.375s !important; }
+    </style></head><body><div id="app"></div><script>window.orca = parent.bridge('${name}')<\/script><script type="module" src="/src/panel.ts"><\/script></body></html>`
+  node.append(frame)
+  const deadline = Date.now() + 15_000
+  const ready = () => {
+    const doc = frame.contentDocument
+    return doc?.querySelectorAll('.gp-pin-card').length === pins.length && !doc.querySelector('.gp-loading-row')
+  }
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`${name} did not load`)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  const doc = frame.contentDocument
+  for (const id of expand) doc.querySelector(`[data-testid="section-toggle-${id}"]`).click()
+  doc.activeElement?.blur()
+  await doc.fonts.ready
+  return { frame, doc, row: (index) => doc.querySelector(`[data-testid="pin-row-${index}"]`) }
+}
+const PANEL_TABS = `<div class="ptabs"><span class="on">${STAR}</span><span>${FILES}</span><span>${GRID}</span><span>${PLUG}</span></div>`
+/** A floating piece of the right sidebar: icon tabs above one panel, enlarged by `scale`. */
+async function panelCard(x, y, width, height, scale, pins, options = {}) {
+  const win = add(`<div class="win" style="left:${x}px;top:${y}px;width:${width / scale}px;height:${height / scale}px;transform:scale(${scale})">${options.tabs === false ? '' : PANEL_TABS}</div>`)
+  return mountPanel(win, height / scale - 2 - (options.tabs === false ? 0 : 30), pins, options)
+}
+
+const add = (html) => {
+  document.body.insertAdjacentHTML('beforeend', html)
+  return document.body.lastElementChild
+}
+/** Page position of a point inside a panel element; (0.5, 0.5) is its center. */
+const at = ({ frame }, node, fx = 0.5, fy = 0.5) => {
+  const outer = frame.getBoundingClientRect()
+  const inner = node.getBoundingClientRect()
+  const scale = outer.width / frame.clientWidth
+  return [outer.x + (inner.x + inner.width * fx) * scale, outer.y + (inner.y + inner.height * fy) * scale]
+}
+const cursor = ([x, y], size = 40) => add(`<svg class="abs" style="left:${x - size / 16}px;top:${y - size / 20}px" width="${size}" height="${size}" viewBox="0 0 16 16"><path d="M1 .8 1 13.2 4.3 10.2 6.5 15.1 8.9 14 6.8 9.3 11.3 9.1Z" fill="#fff" stroke="#0a0a0a" stroke-width="1" stroke-linejoin="round"/></svg>`)
+
+/* ---------- Scenes ---------- */
+const API = pin('API Refactor · Antigravity', 'api-gateway', 'antigravity', 'working')
+const DEV = pin('Dev Server', 'web-console')
+const DOCS = pin('Design Docs', 'docs-site')
+const PROJECTS = ['api-gateway', 'auth-service', 'billing-core', 'cli-tools', 'data-lake', 'docs-site', 'edge-proxy', 'event-bus', 'feature-flags', 'infra-k8s', 'ml-trainer', 'mobile-app', 'notify-hub', 'orders-api', 'payment-flow', 'qa-harness', 'report-builder', 'search-index', 'theme-kit', 'user-portal', 'vector-store', 'web-console', 'webhook-relay', 'yield-model']
+const initials = (name) => name.split('-').map((word) => word[0]).join('').toUpperCase()
+
+const scenes = {
+  icon() {
+    document.body.className = 'icon'
+    add(emblem(512))
+  },
+
+  cover() {
+    add(`<div class="abs" style="left:96px;top:154px">${emblem(216)}</div>`)
+    add('<h1 style="left:84px;top:430px;font-size:256px;letter-spacing:-.045em">Global Pins</h1>')
+    add('<p class="zh" style="left:98px;top:708px;font-size:60px;font-weight:600;color:var(--fg)">全局置顶 · Orca Plugin</p>')
+    add('<p class="zh" style="left:98px;top:802px;font-size:38px">Every key terminal, one click away.</p>')
+  },
+
+  async 'screenshot-1-overview'() {
+    add(brand)
+    add('<h1 style="top:164px;font-size:134px">One Sidebar<br>for <b>20+</b><br>Projects</h1>')
+    add('<p class="zh" style="top:598px;font-size:40px">20+ 项目，一栏全局置顶、一键直达</p>')
+    const pins = [
+      API,
+      pin('Checkout Tests · Claude', 'payment-flow', 'claude', 'waiting'),
+      pin('GPU Benchmark · Codex', 'ml-trainer', 'codex', 'working', 'prod-ssh'),
+      DEV,
+      pin('Release Audit · Claude', 'billing-core', 'claude', 'done'),
+      pin('Token Rotation · Codex', 'auth-service', 'codex', 'done')
+    ]
+    const pinned = new Set(pins.map((p) => p.projectName))
+    add(`<div class="grid" style="left:76px;top:698px">${PROJECTS.map((name) => `<span${pinned.has(name) ? ' class="on"' : ''}>${initials(name)}</span>`).join('')}</div>`)
+    const panel = await panelCard(892, 64, 636, 872, 1.74, pins)
+    const hover = at(panel, panel.row(2).querySelector('.gp-pin-entry'), 0.8, 0.5)
+    cursor(hover, 44)
+    return { hover }
+  },
+
+  async 'screenshot-2-terminal-first'() {
+    add(brand)
+    add('<h1 style="top:158px;font-size:152px">Survives<br><b>/fork</b> &amp;<br>Restarts</h1>')
+    add('<p class="zh" style="top:634px;font-size:36px">绑定终端标签页，/fork 或重启 Agent 不失效<br>普通终端也能置顶</p>')
+    add(`<div class="shell" style="left:76px;top:762px;width:744px;height:174px"><header>${glyph('antigravity', 24)}API Refactor · Antigravity</header><div><b class="c">&gt; /fork</b>\n<span class="g">●</span> Forked conversation.</div></div>`)
+    await panelCard(892, 64, 636, 872, 1.62, [API, DEV, DOCS, pin('GPU Benchmark · Codex', 'ml-trainer', 'codex', 'done')], {
+      expand: ['quickPin'], focused: [API, pin('Rate Limits · Codex', 'api-gateway', 'codex', 'done')]
+    })
+  },
+
+  async 'screenshot-3-multi-host'() {
+    add(brand)
+    add('<h1 style="top:154px;font-size:136px">Local, SSH &amp;<br>Remote Hosts</h1>')
+    add('<p class="zh" style="top:446px;font-size:38px">本地、SSH 与远程 Orca Server 统一置顶</p>')
+    add(`<div class="hosts" style="left:1064px;top:146px"><span>${LAPTOP(36)}Local<code>this machine</code></span><span>${PROMPT(36)}SSH<code>ssh:prod-ssh</code></span><span>${SERVER(36)}Orca Server<code>lab-box</code></span></div>`)
+    // Paired-server pins have no live agent status in the product, so lab-box shows none.
+    const pins = [
+      pin('Release Audit · Claude', 'billing-core', 'claude', 'working', 'prod-ssh'),
+      pin('GPU Benchmark · Codex', 'ml-trainer', 'codex', undefined, 'lab-box'),
+      DEV
+    ]
+    const cards = []
+    for (const [n, [title, zh]] of [['Jump', '一键直达'], ['Reorder', '拖动排序'], ['Unpin safely', '取消固定前确认']].entries()) {
+      const x = 72 + n * 496
+      add(`<div class="label" style="left:${x + 4}px;top:526px">${title}<small>${zh}</small></div>`)
+      cards.push(await panelCard(x, 584, 464, 352, 1.28, pins, { tabs: false }))
+    }
+    const [jump, reorder, unpin] = cards
+    const hover = at(jump, jump.row(1).querySelector('.gp-pin-entry'), 0.8, 0.5)
+    cursor(hover, 34)
+    const dragged = reorder.row(2).querySelector('.gp-pin-entry')
+    dragged.dispatchEvent(new DragEvent('dragstart', { bubbles: true }))
+    const goal = reorder.row(1)
+    goal.dispatchEvent(new DragEvent('dragover', { bubbles: true, clientY: goal.getBoundingClientRect().top + 1 }))
+    cursor(at(reorder, dragged, 0.8, 0.5), 34)
+    unpin.row(1).querySelector('.gp-pin-unpin').click()
+    unpin.doc.activeElement?.blur()
+    return { hover }
+  },
+
+  async 'screenshot-4-light-theme'() {
+    document.documentElement.className = 'light'
+    add(brand)
+    add('<h1 style="top:136px;font-size:124px">Native Light &amp; Dark Sync</h1>')
+    add('<p class="zh" style="top:276px;font-size:38px">原生同步 Orca 浅色与深色主题</p>')
+    const scale = 1.3
+    const [side, main, right] = [212, 552, 354]
+    const row = (kind, icon, text, age = '', on = false) => `<div class="row ${kind}${on ? ' on' : ''}">${icon}<span>${text}</span>${age && `<time>${age}</time>`}</div>`
+    const project = (name, color) => row('p', `<span class="av" style="background:${color}">${initials(name)}</span>`, name)
+    const agent = (kind, text, age) => row('a', glyph(kind), text, age)
+    const win = add(`<div class="win" style="left:72px;top:356px;width:${side + main + right + 2}px;height:${580 / scale}px;transform:scale(${scale})">
+<div class="abs side" style="width:${side}px"><div class="search">${SEARCH}Search</div><h4>Projects</h4>
+${project('api-gateway', '#b45309')}${row('w', BRANCH, 'main', '18m', true)}${agent('antigravity', 'API Refactor', '18m')}${agent('codex', 'Rate Limits', '6h')}
+${project('web-console', '#2563eb')}${row('w', BRANCH, 'main', '4m')}${agent('terminal', 'Dev Server', '2h')}
+${project('ml-trainer', '#7c3aed')}${row('w', BRANCH, 'main', '12m')}${agent('codex', 'GPU Benchmark', '12m')}
+${project('docs-site', '#15803d')}${row('w', BRANCH, 'main', '2h')}${agent('terminal', 'Design Docs', '2h')}
+${project('payment-flow', '#be185d')}${row('w', BRANCH, 'main', '3h')}${agent('claude', 'Checkout Tests', '3h')}</div>
+<div class="abs strip" style="left:${side}px;width:${main}px"><div class="tab on">${glyph('antigravity')}API Refactor · Antigravity</div><div class="tab">${glyph('codex')}Rate Limits · Codex</div></div>
+<div class="abs term" style="left:${side + 20}px;top:46px;width:${main - 40}px"><b class="c">&gt; Split the route table into typed modules</b>
+
+<span class="g">●</span> <b class="o">Explored</b> 6 files <span class="d">(ctrl+o to expand)</span>
+<span class="g">●</span> <b class="o">Edited</b> src/routes/index.ts <span class="g">+42</span> <span class="r">-118</span>
+<span class="g">●</span> <b class="o">Ran</b> (pnpm test --filter gateway)
+
+  Routes now live in <span class="c">4 typed modules</span>.
+  All <b>128 tests</b> pass and the public API is unchanged.
+
+<b class="c">&gt; Now add a schema to every route</b>
+
+<span class="c">⣾</span> Generating... <span class="d">(esc to cancel)</span>
+<div class="rule"></div><b class="c">&gt;</b> <span class="d">▏</span><div class="rule"></div>~/api-gateway  <span class="d">·</span>  main</div>
+<div class="abs" style="right:0;top:0;width:${right}px;border-left:1px solid var(--line)">${PANEL_TABS}</div></div>`)
+    await mountPanel(win.lastElementChild, 580 / scale - 32, [API, pin('GPU Benchmark · Codex', 'ml-trainer', 'codex', 'working', 'prod-ssh'), pin('Checkout Tests · Claude', 'payment-flow', 'claude', 'done'), DEV, DOCS], { theme: 'light' })
+  }
+}
+
+const scene = new URLSearchParams(location.search).get('scene') ?? 'cover'
+window.__ready = (async () => {
+  const { hover } = (await scenes[scene]()) ?? {}
+  // Loads every face the scene uses, then waits for one painted frame.
+  await document.fonts.ready
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  return { hover }
+})()
+</script>
+</body>
+</html>
