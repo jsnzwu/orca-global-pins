@@ -2,13 +2,13 @@
 
 [中文](#中文) · [English](#english)
 
-[![全局置顶 Global Pins 演示视频（30 秒） · Demo Video (30 s)](assets/cover.png)](https://github.com/jsnzwu/orca-global-pins/releases/download/v0.1.0/global-pins-demo-30s.mp4)
+[![全局置顶 Global Pins 演示动画（30 秒） · Animated demo (30 s)](https://github.com/jsnzwu/orca-global-pins/releases/download/v0.1.0/global-pins-demo-30s.webp)](https://github.com/jsnzwu/orca-global-pins/releases/download/v0.1.0/global-pins-demo-30s.mp4)
 
-点击封面观看 30 秒演示视频（MP4） · Click the cover image to watch the 30 s demo video (MP4).
+点击动画观看 [1080p MP4 原片](https://github.com/jsnzwu/orca-global-pins/releases/download/v0.1.0/global-pins-demo-30s.mp4) · Click the animation for the [full 1080p MP4](https://github.com/jsnzwu/orca-global-pins/releases/download/v0.1.0/global-pins-demo-30s.mp4).
 
 ## 中文
 
-全局置顶是 [Orca](https://github.com/stablyai/orca) 的侧边栏插件。它把你关注的终端固定在右侧边栏的同一个列表里，无论当前在哪个项目，点一下就能跳转过去。
+全局置顶是 [Orca](https://github.com/stablyai/orca) 的侧边栏插件，现已上架 [Orca 插件市场](https://orca.dev/plugins/jsnzwu/orca-global-pins)。它把你关注的终端固定在右侧边栏的同一个列表里，无论当前在哪个项目，点一下就能跳转过去。
 
 它适合同时处理很多项目的工作方式：活跃的 Agent 和终端非常多，很难找到要用的那一个。
 
@@ -25,13 +25,9 @@
 
 需要 Orca 桌面版 1.4.248 或更高版本。
 
-插件在 Orca 社区目录上架后，可在 `Settings → Plugins` 中安装。如需从本地加载，在仓库根目录运行：
+在 Orca 中打开 `Settings → Plugins`，搜索 **Global Pins** 并安装。插件详情见 [Orca 插件市场](https://orca.dev/plugins/jsnzwu/orca-global-pins)页面。
 
-```sh
-orca plugin dev load .
-```
-
-首次加载时，Orca 会列出插件申请的权限，并给出批准命令。
+首次安装时，Orca 会列出插件申请的权限，确认批准后插件才能运行。
 
 ### 权限
 
@@ -66,7 +62,7 @@ orca plugin dev load .
 
 ## English
 
-Global Pins is a sidebar plugin for [Orca](https://github.com/stablyai/orca). It keeps the terminals you care about in one list in the right sidebar, so you can jump to any of them in one click from any project.
+Global Pins is a sidebar plugin for [Orca](https://github.com/stablyai/orca), available in the [Orca plugin marketplace](https://orca.dev/plugins/jsnzwu/orca-global-pins). It keeps the terminals you care about in one list in the right sidebar, so you can jump to any of them in one click from any project.
 
 It is built for working across many projects, with so many active agents and terminals that the one you need is hard to find.
 
@@ -83,13 +79,9 @@ It is built for working across many projects, with so many active agents and ter
 
 Global Pins requires Orca Desktop 1.4.248 or later.
 
-Once the plugin is listed in the Orca community catalog, install it from `Settings → Plugins`. To load it locally, run this command from the repository root:
+In Orca, open `Settings → Plugins`, search for **Global Pins**, and install it. See its [Orca plugin marketplace](https://orca.dev/plugins/jsnzwu/orca-global-pins) page for details.
 
-```sh
-orca plugin dev load .
-```
-
-On first load, Orca lists the access the plugin requests and prints the command that approves it.
+On first install, Orca lists the access the plugin requests, and the plugin runs only after you approve it.
 
 ### Capabilities
 
